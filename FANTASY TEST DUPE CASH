@@ -1,0 +1,256 @@
+-- Place this in StarterGui as a LocalScript
+
+local player = game.Players.LocalPlayer
+
+-- Create ScreenGui
+local screenGui = Instance.new("ScreenGui")
+screenGui.Name = "CashFirerGui"
+screenGui.ResetOnSpawn = false
+screenGui.Parent = player:WaitForChild("PlayerGui")
+
+-- Create main frame (card)
+local mainFrame = Instance.new("Frame")
+mainFrame.Size = UDim2.new(0, 250, 0, 150)
+mainFrame.Position = UDim2.new(0.5, -125, 0.5, -75)
+mainFrame.BackgroundColor3 = Color3.fromRGB(245, 245, 245)
+mainFrame.BorderSizePixel = 0
+mainFrame.Parent = screenGui
+
+-- Add rounded corners
+local corner = Instance.new("UICorner")
+corner.CornerRadius = UDim.new(0, 15)
+corner.Parent = mainFrame
+
+-- Title Label
+local titleLabel = Instance.new("TextLabel")
+titleLabel.Size = UDim2.new(1, 0, 0, 40)
+titleLabel.Position = UDim2.new(0, 0, 0, 10)
+titleLabel.BackgroundTransparency = 1
+titleLabel.Text = "MONEY"
+titleLabel.TextColor3 = Color3.fromRGB(0, 0, 0)
+titleLabel.Font = Enum.Font.GothamBold
+titleLabel.TextSize = 18
+titleLabel.Parent = mainFrame
+
+-- Amount Label
+local amountLabel = Instance.new("TextLabel")
+amountLabel.Size = UDim2.new(1, -20, 0, 35)
+amountLabel.Position = UDim2.new(0, 10, 0, 45)
+amountLabel.BackgroundTransparency = 1
+amountLabel.Text = "$0"
+amountLabel.TextColor3 = Color3.fromRGB(0, 0, 0)
+amountLabel.Font = Enum.Font.GothamBold
+amountLabel.TextSize = 28
+amountLabel.TextXAlignment = Enum.TextXAlignment.Left
+amountLabel.Parent = mainFrame
+
+-- Cash Label
+local cashLabel = Instance.new("TextLabel")
+cashLabel.Size = UDim2.new(0, 60, 0, 25)
+cashLabel.Position = UDim2.new(1, -70, 1, -35)
+cashLabel.BackgroundTransparency = 1
+cashLabel.Text = "CASH"
+cashLabel.TextColor3 = Color3.fromRGB(0, 0, 0)
+cashLabel.Font = Enum.Font.GothamMedium
+cashLabel.TextSize = 14
+cashLabel.Parent = mainFrame
+
+-- Fire Button
+local fireButton = Instance.new("TextButton")
+fireButton.Size = UDim2.new(0, 200, 0, 35)
+fireButton.Position = UDim2.new(0.5, -100, 1, -50)
+fireButton.BackgroundColor3 = Color3.fromRGB(76, 175, 80)
+fireButton.Text = "FIRE REMOTES"
+fireButton.TextColor3 = Color3.fromRGB(255, 255, 255)
+fireButton.Font = Enum.Font.GothamBold
+fireButton.TextSize = 16
+fireButton.Parent = mainFrame
+
+local buttonCorner = Instance.new("UICorner")
+buttonCorner.CornerRadius = UDim.new(0, 8)
+buttonCorner.Parent = fireButton
+
+-- Status Label
+local statusLabel = Instance.new("TextLabel")
+statusLabel.Size = UDim2.new(1, -20, 0, 20)
+statusLabel.Position = UDim2.new(0, 10, 0, 90)
+statusLabel.BackgroundTransparency = 1
+statusLabel.Text = "Ready"
+statusLabel.TextColor3 = Color3.fromRGB(100, 100, 100)
+statusLabel.Font = Enum.Font.Gotham
+statusLabel.TextSize = 12
+statusLabel.Parent = mainFrame
+
+-- Function to format number with commas
+local function formatNumber(num)
+    local formatted = tostring(num)
+    local k
+    while true do
+        formatted, k = string.gsub(formatted, "^(-?%d+)(%d%d%d)", '%1,%2')
+        if k == 0 then break end
+    end
+    return "$" .. formatted
+end
+
+-- Function to find player's money
+local function findMoney()
+    -- Wait for leaderstats to load
+    local leaderstats = player:WaitForChild("leaderstats", 5)
+    
+    -- Common locations for money values (prioritize player-specific locations)
+    local locations = {
+        leaderstats,
+        player:FindFirstChild("Cash"),
+        player:FindFirstChild("Money"),
+        player:FindFirstChild("Dollars"),
+        player:FindFirstChild("Currency"),
+        player:FindFirstChild("Coins"),
+        player:FindFirstChild("Balance"),
+        player.Character
+    }
+    
+    for _, location in pairs(locations) do
+        if location then
+            -- Search for money-related values in this specific player's data
+            for _, child in pairs(location:GetChildren()) do
+                local name = child.Name:lower()
+                if (name:match("cash") or name:match("money") or name:match("dollar") or 
+                    name:match("currency") or name:match("coin") or name:match("balance")) and 
+                   (child:IsA("IntValue") or child:IsA("NumberValue")) then
+                    return child
+                end
+            end
+        end
+    end
+    
+    return nil
+end
+
+-- Update money display
+local moneyValue = nil
+local connectionCleanup = {}
+
+local function updateMoneyDisplay()
+    if not moneyValue then
+        moneyValue = findMoney()
+        
+        -- Set up listener for when money changes for THIS player
+        if moneyValue then
+            local connection = moneyValue:GetPropertyChangedSignal("Value"):Connect(function()
+                amountLabel.Text = formatNumber(moneyValue.Value)
+            end)
+            table.insert(connectionCleanup, connection)
+        end
+    end
+    
+    if moneyValue and (moneyValue:IsA("IntValue") or moneyValue:IsA("NumberValue")) then
+        amountLabel.Text = formatNumber(moneyValue.Value)
+    else
+        amountLabel.Text = "$0"
+    end
+end
+
+-- Initial update
+updateMoneyDisplay()
+
+-- Backup updater in case the value isn't found immediately
+spawn(function()
+    for i = 1, 50 do
+        if not moneyValue then
+            wait(0.2)
+            updateMoneyDisplay()
+        else
+            break
+        end
+    end
+end)
+
+-- Clean up connections when player leaves
+player.AncestryChanged:Connect(function()
+    for _, connection in pairs(connectionCleanup) do
+        connection:Disconnect()
+    end
+end)
+
+-- Function to fire all remotes
+local function fireAllRemotes()
+    local replicatedStorage = game:GetService("ReplicatedStorage")
+    local remotesFired = 0
+    
+    statusLabel.Text = "Firing remotes..."
+    statusLabel.TextColor3 = Color3.fromRGB(255, 165, 0)
+    
+    -- Recursive function to find all remotes
+    local function findRemotes(parent)
+        for _, obj in pairs(parent:GetDescendants()) do
+            if obj:IsA("RemoteEvent") then
+                pcall(function()
+                    obj:FireServer("Cash")
+                    if moneyValue then
+                        obj:FireServer(moneyValue.Value)
+                    end
+                    obj:FireServer()
+                    remotesFired = remotesFired + 1
+                end)
+            elseif obj:IsA("RemoteFunction") then
+                pcall(function()
+                    obj:InvokeServer("Cash")
+                    if moneyValue then
+                        obj:InvokeServer(moneyValue.Value)
+                    end
+                    obj:InvokeServer()
+                    remotesFired = remotesFired + 1
+                end)
+            end
+        end
+    end
+    
+    findRemotes(replicatedStorage)
+    
+    statusLabel.Text = "Fired " .. remotesFired .. " remotes!"
+    statusLabel.TextColor3 = Color3.fromRGB(76, 175, 80)
+    
+    wait(2)
+    statusLabel.Text = "Ready"
+    statusLabel.TextColor3 = Color3.fromRGB(100, 100, 100)
+end
+
+-- Button click event
+fireButton.MouseButton1Click:Connect(fireAllRemotes)
+
+-- Make frame draggable
+local dragging
+local dragInput
+local dragStart
+local startPos
+
+local function update(input)
+    local delta = input.Position - dragStart
+    mainFrame.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+end
+
+mainFrame.InputBegan:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 then
+        dragging = true
+        dragStart = input.Position
+        startPos = mainFrame.Position
+        
+        input.Changed:Connect(function()
+            if input.UserInputState == Enum.UserInputState.End then
+                dragging = false
+            end
+        end)
+    end
+end)
+
+mainFrame.InputChanged:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseMovement then
+        dragInput = input
+    end
+end)
+
+game:GetService("UserInputService").InputChanged:Connect(function(input)
+    if input == dragInput and dragging then
+        update(input)
+    end
+end)
